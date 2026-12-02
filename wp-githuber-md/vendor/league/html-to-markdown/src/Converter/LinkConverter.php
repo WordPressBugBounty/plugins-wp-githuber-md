@@ -1,21 +1,28 @@
 <?php
 
+declare(strict_types=1);
+
 namespace League\HTMLToMarkdown\Converter;
 
+use League\HTMLToMarkdown\Configuration;
+use League\HTMLToMarkdown\ConfigurationAwareInterface;
 use League\HTMLToMarkdown\ElementInterface;
 
-class LinkConverter implements ConverterInterface
+class LinkConverter implements ConverterInterface, ConfigurationAwareInterface
 {
-    /**
-     * @param ElementInterface $element
-     *
-     * @return string
-     */
-    public function convert(ElementInterface $element)
+    /** @var Configuration */
+    protected $config;
+
+    public function setConfig(Configuration $config): void
     {
-        $href = $element->getAttribute('href');
+        $this->config = $config;
+    }
+
+    public function convert(ElementInterface $element): string
+    {
+        $href  = $element->getAttribute('href');
         $title = $element->getAttribute('title');
-        $text = trim($element->getValue(), "\t\n\r\0\x0B");
+        $text  = \trim($element->getValue(), "\t\n\r\0\x0B");
 
         if ($title !== '') {
             $markdown = '[' . $text . '](' . $href . ' "' . $title . '")';
@@ -24,11 +31,19 @@ class LinkConverter implements ConverterInterface
         } elseif ($href === 'mailto:' . $text && $this->isValidEmail($text)) {
             $markdown = '<' . $text . '>';
         } else {
+            if (\stristr($href, ' ')) {
+                $href = '<' . $href . '>';
+            }
+
             $markdown = '[' . $text . '](' . $href . ')';
         }
 
-        if (!$href) {
-            $markdown = html_entity_decode($element->getChildrenAsString());
+        if (! $href) {
+            if ($this->shouldStrip()) {
+                $markdown = $text;
+            } else {
+                $markdown = \html_entity_decode($element->getChildrenAsString());
+            }
         }
 
         return $markdown;
@@ -37,29 +52,26 @@ class LinkConverter implements ConverterInterface
     /**
      * @return string[]
      */
-    public function getSupportedTags()
+    public function getSupportedTags(): array
     {
-        return array('a');
+        return ['a'];
     }
 
-    /**
-     * @param string $href
-     *
-     * @return bool
-     */
-    private function isValidAutolink($href)
+    private function isValidAutolink(string $href): bool
     {
-        return preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1;
+        $useAutolinks = $this->config->getOption('use_autolinks');
+
+        return $useAutolinks && (\preg_match('/^[A-Za-z][A-Za-z0-9.+-]{1,31}:[^<>\x00-\x20]*/i', $href) === 1);
     }
 
-    /**
-     * @param string $email
-     *
-     * @return bool
-     */
-    private function isValidEmail($email)
+    private function isValidEmail(string $email): bool
     {
         // Email validation is messy business, but this should cover most cases
-        return filter_var($email, FILTER_VALIDATE_EMAIL);
+        return \filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    private function shouldStrip(): bool
+    {
+        return \boolval($this->config->getOption('strip_placeholder_links') ?? false);
     }
 }

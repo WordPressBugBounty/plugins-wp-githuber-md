@@ -1,0 +1,1 @@
+function e(e,t){for(let n of e)n.setAttribute(`target`,t),n.relList.add(`noopener`)}export{e as render};
